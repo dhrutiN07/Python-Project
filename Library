@@ -1,0 +1,155 @@
+import streamlit as st
+import mysql.connector
+from mysql.connector import Error
+import pandas as pd
+
+def create_connection():
+    try:
+        connection = mysql.connector.connect(
+            host='localhost',
+            user='root',
+            password='root',
+            database='LIBRARY'
+        )
+        if connection.is_connected():
+            st.success("Connected to the database successfully!")
+            return connection
+    except Error as e:
+        st.error(f"Error: {e}")
+        return None
+
+# Create the connection
+connection = create_connection()
+
+# Initialize cursor only if the connection is successful
+if connection is not None:
+    cursor = connection.cursor()
+else:
+    cursor = None
+
+# Writing functions
+def load_books():
+    if cursor is None:
+        st.error("Database connection not established.")
+        return
+    try:
+        query = "SELECT * FROM books"
+        cursor.execute(query)
+        books = cursor.fetchall()
+        columns = [desc[0] for desc in cursor.description]
+        return pd.DataFrame(books, columns=columns)
+    except Error as e:
+        st.error(f"Error loading books: {e}")
+
+def add_book(BookID, title, author, publisher, year):
+    if cursor is None:
+        st.error("Database connection not established.")
+        return
+    try:
+        query = "INSERT INTO books (BookID, Title, Author, Publisher, Year, Status) VALUES (%s, %s, %s, %s, %s, 'Available')"
+        cursor.execute(query, (BookID, title, author, publisher, year))
+        connection.commit()
+        st.success("Book added successfully!")
+    except Error as e:
+        st.error(f"Error adding book: {e}")
+
+def remove_book(BookID):
+    if cursor is None:
+        st.error("Database connection not established.")
+        return
+    try:
+        query = "DELETE FROM books WHERE BookID = %s"
+        cursor.execute(query, (BookID,))
+        connection.commit()
+        if cursor.rowcount > 0:
+            st.success("Book removed successfully!")
+        else:
+            st.warning("Book not found!")
+    except Error as e:
+        st.error(f"Error removing book: {e}")
+
+def update_book_status(BookID, status):
+    if cursor is None:
+        st.error("Database connection not established.")
+        return
+    try:
+        query = "UPDATE books SET Status = %s WHERE BookID = %s"
+        cursor.execute(query, (status, BookID))
+        connection.commit()
+        st.success(f"Book status updated to {status}!")
+    except Error as e:
+        st.error(f"Error updating book status: {e}")
+
+def download_books_as_csv():
+    books = load_books()
+    if books is not None and not books.empty:
+        csv = books.to_csv(index=False)
+        st.download_button(label="Download CSV", data=csv, file_name='books.csv', mime='text/csv')
+    else:
+        st.warning("No books available to download.")
+
+
+#background image 
+with st.container():
+    st.markdown(
+        f""" 
+        <style> 
+        .stApp {{ 
+            background-image: url("https://images.unsplash.com/photo-1642160428828-334bf07023ec?fm=jpg&q=60&w=3000&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTF8fGhvbWUlMjBsaWJyYXJ5fGVufDB8fDB8fHww"); 
+            background-size: cover; 
+        }} 
+        </style> 
+        """, 
+        unsafe_allow_html=True, 
+    )
+    
+
+# Main Program
+st.title("Library Management System")
+st.sidebar.title("Navigation")
+nav = st.sidebar.selectbox("Select an option", ["Add Book", "Remove Book", "Borrow Book", "Return Book", "View Books", "Download CSV"])
+
+if nav == "Add Book":
+    st.header("Add a new book")
+    BookID = st.text_input("Book ID")
+    title = st.text_input("Title")
+    author = st.text_input("Author")
+    publisher = st.text_input("Publisher")
+    year = st.date_input("Select date the book was published")
+
+    if st.button("Add Book"):
+        add_book(BookID, title, author, publisher, year)
+
+elif nav == "Borrow Book":
+    st.header("Borrow a book")
+    BookID = st.text_input("Book ID")
+    if st.button("Borrow Book"):
+        update_book_status(BookID, "Borrowed")
+
+elif nav == "Return Book":
+    st.header("Return a book")
+    BookID = st.text_input("Book ID")
+    if st.button("Return Book"):
+        update_book_status(BookID, "Available")
+        
+elif nav == "View Books":
+    st.header("View all books")
+    books = load_books()
+    if books is not None:
+        st.write(books)
+
+elif nav == "Remove Book":
+    st.header("Remove a book")
+    BookID = st.text_input("Book ID")
+    if st.button("Remove Book"):
+        remove_book(BookID)
+
+elif nav == "Download CSV":
+    st.header("Download Books as CSV")
+    download_books_as_csv()
+
+# Closing
+if cursor is not None:
+    cursor.close()
+if connection is not None:
+    connection.close()
